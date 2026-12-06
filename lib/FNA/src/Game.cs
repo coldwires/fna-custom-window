@@ -204,6 +204,12 @@ namespace Microsoft.Xna.Framework
 		private GraphicsAdapter currentAdapter;
 		private bool hasInitialized;
 		private bool suppressDraw;
+
+		/* FnaWindow: the last frame skipped its Draw (SuppressDraw). An app that stops drawing
+		 * while nothing changes is idle, and the spin below then only burns a core to start the
+		 * next skipped frame on time, so the wait sleeps all the way instead.
+		 */
+		private bool lastFrameSuppressed;
 		private bool isDisposed;
 
 		private readonly GameTime gameTime;
@@ -448,10 +454,19 @@ namespace Microsoft.Xna.Framework
 				 * for just a little bit longer until the target elapsed time has been reached.
 				 * SpinWait(1) works by pausing the thread for very short intervals, so it is
 				 * an efficient and time-accurate way to wait out the rest of the time.
+				 * FnaWindow: after a frame that drew nothing, sleep the rest instead (see
+				 * lastFrameSuppressed). Overshooting by a sleep's precision costs nothing there.
 				 */
 				while (accumulatedElapsedTime < TargetElapsedTime)
 				{
-					System.Threading.Thread.SpinWait(1);
+					if (lastFrameSuppressed)
+					{
+						System.Threading.Thread.Sleep(1);
+					}
+					else
+					{
+						System.Threading.Thread.SpinWait(1);
+					}
 					AdvanceElapsedTime();
 				}
 			}
@@ -545,6 +560,7 @@ namespace Microsoft.Xna.Framework
 			}
 
 			// Draw unless the update suppressed it.
+			lastFrameSuppressed = suppressDraw;
 			if (suppressDraw)
 			{
 				suppressDraw = false;
