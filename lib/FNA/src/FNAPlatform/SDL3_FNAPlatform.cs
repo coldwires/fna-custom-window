@@ -1074,7 +1074,7 @@ namespace Microsoft.Xna.Framework
 						 * display, a GraphicsDevice Reset occurs.
 						 * -flibit
 						 */
-						GraphicsAdapter next = FetchDisplayAdapter(WrapWindow(game.Window.Handle));
+						GraphicsAdapter next = FetchDisplayAdapter(WrapWindow(game.Window.Handle), true, currentAdapter);
 
 						if (next != currentAdapter)
 						{
@@ -1120,7 +1120,7 @@ namespace Microsoft.Xna.Framework
 				{
 					GraphicsAdapter.AdaptersChanged();
 
-					currentAdapter = FetchDisplayAdapter(WrapWindow(game.Window.Handle));
+					currentAdapter = FetchDisplayAdapter(WrapWindow(game.Window.Handle), true, currentAdapter);
 
 					// Orientation Change
 					if (evt.type == (uint) SDL.SDL_EventType.SDL_EVENT_DISPLAY_ORIENTATION)
@@ -1279,7 +1279,11 @@ namespace Microsoft.Xna.Framework
 
 		// FIXME SDL3: This is really sloppy -flibit
 		private static uint[] displayIds;
-		private static GraphicsAdapter FetchDisplayAdapter(IntPtr window, bool retry = true)
+		/* FnaWindow: fallback is the adapter the caller already has. When the last display goes
+		 * (a monitor switched off or asleep under Wayland), the adapter list is briefly empty and
+		 * DefaultAdapter, its first entry, throws. The event handlers keep what they had instead.
+		 */
+		private static GraphicsAdapter FetchDisplayAdapter(IntPtr window, bool retry = true, GraphicsAdapter fallback = null)
 		{
 			uint displayId = SDL.SDL_GetDisplayForWindow(window);
 
@@ -1299,9 +1303,13 @@ namespace Microsoft.Xna.Framework
 				if (retry)
 				{
 					GraphicsAdapter.AdaptersChanged();
-					return FetchDisplayAdapter(window, false);
+					return FetchDisplayAdapter(window, false, fallback);
 				}
 				FNALoggerEXT.LogWarn("SDL3 Window ID and Display ID desync'd really badly");
+				if (fallback != null && GraphicsAdapter.Adapters.Count == 0)
+				{
+					return fallback;
+				}
 				return GraphicsAdapter.DefaultAdapter;
 			}
 			return GraphicsAdapter.Adapters[index];
