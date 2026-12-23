@@ -146,6 +146,8 @@ The base class handles the borderless window, native drag and resize, the render
 | `Clipboard` / `Tabs` | System clipboard text with an in-process fallback; tab-to-space expansion at tab stops. |
 | `Theme` / `ThemeManager` / `Palette` | Mutable palette plus runtime theme switching. |
 | `Win31PngSkin` / `Win31Skin` | The default look: authored 9-slice art, tinted by the palette so themes still work. Any missing PNG falls back to the procedural drawing. |
+| `Icons` / `SvgImage` | One-colour vector icons from `Content/icons/*.svg`, drawn at any size and tinted with any colour. About sixty ship with it (window buttons, chevrons, states, files, media). An app adds its own folder first in `Icons.Folders`. `SvgImage` reads the SVG icon sets use: paths with arcs, circles, rounded rectangles, fills and round strokes. |
+| `Card` | A box with a dark border and a hard offset shadow, lifting under the pointer and sinking when pressed. Rectangles only, so it stays sharp beside pixel art. |
 | `MainThread` | Post background-thread results back to the render thread. |
 
 ## Docs

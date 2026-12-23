@@ -95,6 +95,10 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       <Link>Content/skins/%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Content>
+    <Content Include="Content/icons/**/*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>Content/icons/%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Content>
     <Content Include="Content/cursors/**/*.*">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       <Link>Content/cursors/%(RecursiveDir)%(Filename)%(Extension)</Link>

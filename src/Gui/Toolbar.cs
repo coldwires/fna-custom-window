@@ -66,11 +66,11 @@ public sealed class Toolbar : Widget
 
     public Toolbar()
     {
-        New = Add(new ToolButton(null) { Icon = Icons.NewDoc });
-        Open = Add(new ToolButton(null) { Icon = Icons.OpenFolder });
-        Save = Add(new ToolButton(null) { Icon = Icons.Diskette });
+        New = Add(new ToolButton(null) { Icon = ToolbarIcons.NewDoc });
+        Open = Add(new ToolButton(null) { Icon = ToolbarIcons.OpenFolder });
+        Save = Add(new ToolButton(null) { Icon = ToolbarIcons.Diskette });
         Build = Add(new ToolButton(null) { Text = "dotnet build" });
-        Run = Add(new ToolButton(null) { Icon = Icons.RunLabel });
+        Run = Add(new ToolButton(null) { Icon = ToolbarIcons.RunLabel });
     }
 
     private ToolButton Add(ToolButton b) { _buttons.Add(b); base.Add(b); return b; }
@@ -109,7 +109,7 @@ public sealed class Toolbar : Widget
 }
 
 /// <summary>Tiny 1-bit toolbar glyphs, drawn procedurally to avoid a sprite sheet.</summary>
-internal static class Icons
+internal static class ToolbarIcons
 {
     public static void NewDoc(Win31Renderer r, Rectangle b)
     {
