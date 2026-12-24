@@ -7,21 +7,30 @@ using Microsoft.Xna.Framework;
 namespace FnaWindow;
 
 /// <summary>
-/// A one-colour vector image read from SVG and drawn to an alpha mask at any size: icons. Covers
-/// what icon sets use, not all of SVG. Elements <c>path</c> (every command, arcs included),
-/// <c>circle</c>, <c>rect</c> (with <c>rx</c>) and <c>g</c>; attributes <c>viewBox</c>, <c>fill</c>,
-/// <c>stroke</c> and <c>stroke-width</c>, inherited from the parent. Colours are not kept: anything
-/// other than <c>none</c> means "drawn", and the caller tints the mask. Strokes always have round
-/// ends and joins. Fills use the nonzero rule.
+/// A vector image read from SVG and drawn to alpha masks at any size: icons. Covers what icon sets
+/// use, not all of SVG. Elements <c>path</c> (every command, arcs included), <c>circle</c>,
+/// <c>rect</c> (with <c>rx</c>) and <c>g</c>; attributes <c>viewBox</c>, <c>fill</c>,
+/// <c>stroke</c> and <c>stroke-width</c>, inherited from the parent. Colours are not kept, with
+/// one exception: a paint of <c>@accent</c> marks that part as the accent, and any other paint but
+/// <c>none</c> is the body. The caller tints the masks, the body in one colour and the accent in
+/// another (<see cref="Mask(int, int, Part)"/>). Strokes always have round ends and joins. Fills
+/// use the nonzero rule.
 /// </summary>
 public sealed class SvgImage
 {
+    /// <summary>Which shapes a mask covers: all of them, the body, or the accent part.</summary>
+    public enum Part { All, Body, Accent }
+
     private sealed class Shape
     {
         public readonly List<(List<Vector2> Points, bool Closed)> Paths = new();
         public bool Fill, Stroke;
+        public bool FillAccent, StrokeAccent;
         public float Width = 1;
     }
+
+    /// <summary>True when some part is painted <c>@accent</c>.</summary>
+    public bool HasAccent { get; private set; }
 
     private readonly List<Shape> _shapes = new();
     private float _vx, _vy, _vw = 24, _vh = 24;
@@ -37,16 +46,20 @@ public sealed class SvgImage
             if (n.Count == 4) (img._vx, img._vy, img._vw, img._vh) = (n[0], n[1], n[2], n[3]);
         }
         else if (Num(root, "width") is float w && Num(root, "height") is float h) (img._vw, img._vh) = (w, h);
-        img.Walk(root, fill: true, stroke: false, width: 1);
+        img.Walk(root, fill: "black", stroke: "none", width: 1);
         return img;
     }
 
-    private void Walk(XElement e, bool fill, bool stroke, float width)
+    private void Walk(XElement e, string fill, string stroke, float width)
     {
-        if (Attr(e, "fill") is { } f) fill = f != "none";
-        if (Attr(e, "stroke") is { } s) stroke = s != "none";
+        if (Attr(e, "fill") is { } f) fill = f;
+        if (Attr(e, "stroke") is { } s) stroke = s;
         if (Num(e, "stroke-width") is float sw) width = sw;
-        var shape = new Shape { Fill = fill, Stroke = stroke, Width = width };
+        var shape = new Shape
+        {
+            Fill = fill != "none", Stroke = stroke != "none", Width = width,
+            FillAccent = fill == "@accent", StrokeAccent = stroke == "@accent",
+        };
         switch (e.Name.LocalName)
         {
             case "path":
@@ -59,13 +72,17 @@ public sealed class SvgImage
                 RoundRect(shape.Paths, Num(e, "x") ?? 0, Num(e, "y") ?? 0, Num(e, "width") ?? 0, Num(e, "height") ?? 0, Num(e, "rx") ?? Num(e, "ry") ?? 0);
                 break;
         }
-        if (shape.Paths.Count > 0 && (shape.Fill || shape.Stroke)) _shapes.Add(shape);
+        if (shape.Paths.Count > 0 && (shape.Fill || shape.Stroke))
+        {
+            _shapes.Add(shape);
+            HasAccent |= (shape.Fill && shape.FillAccent) || (shape.Stroke && shape.StrokeAccent);
+        }
         foreach (var child in e.Elements()) Walk(child, fill, stroke, width);
     }
 
     /// <summary>The image drawn at <paramref name="w"/> x <paramref name="h"/> pixels: coverage 0..1
-    /// for each pixel, row by row.</summary>
-    public float[] Coverage(int w, int h)
+    /// for each pixel, row by row, of the shapes <paramref name="part"/> names.</summary>
+    public float[] Coverage(int w, int h, Part part = Part.All)
     {
         var cov = new float[w * h];
         float sx = w / _vw, sy = h / _vh;
@@ -78,17 +95,20 @@ public sealed class SvgImage
                 for (int i = 0; i < a.Length; i++) a[i] = new Vector2((pts[i].X - _vx) * sx, (pts[i].Y - _vy) * sy);
                 polys.Add((a, closed));
             }
-            if (shape.Fill) FillCoverage(polys, cov, w, h);
-            if (shape.Stroke) StrokeCoverage(polys, shape.Width * (sx + sy) / 2, cov, w, h);
+            if (shape.Fill && Takes(part, shape.FillAccent)) FillCoverage(polys, cov, w, h);
+            if (shape.Stroke && Takes(part, shape.StrokeAccent)) StrokeCoverage(polys, shape.Width * (sx + sy) / 2, cov, w, h);
         }
         return cov;
     }
 
+    private static bool Takes(Part part, bool accent) =>
+        part == Part.All || (part == Part.Accent) == accent;
+
     /// <summary>White at each pixel's coverage, premultiplied, ready for a texture a sprite batch
     /// tints with its colour.</summary>
-    public Color[] Mask(int w, int h)
+    public Color[] Mask(int w, int h, Part part = Part.All)
     {
-        var cov = Coverage(w, h);
+        var cov = Coverage(w, h, part);
         var px = new Color[cov.Length];
         for (int i = 0; i < cov.Length; i++)
         {
