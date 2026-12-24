@@ -44,6 +44,30 @@ public sealed class InputState
     {
         // TextInputEXT fires on the game thread during the message pump; buffer it.
         TextInputEXT.TextInput += OnTextInput;
+        Microsoft.Xna.Framework.Input.Mouse.ClickedEXT += OnClicked;
+    }
+
+    // Presses SDL reported since the last frame, by button (0 left, 1 middle, 2 right, 3 and 4 the
+    // side buttons). The buttons are otherwise read once a frame: a click that goes down and up
+    // inside one long frame (the app busy for a moment) would never be seen, and had to be made
+    // twice. The press event keeps it.
+    private readonly bool[] _clicked = new bool[5];
+
+    private void OnClicked(int button)
+    {
+        if (button >= 0 && button < _clicked.Length) _clicked[button] = true;
+    }
+
+    /// <summary>A press SDL reported that the frame's snapshot missed (the button already up again):
+    /// the button reads down for this frame, so the press edge fires now and the release on the next.</summary>
+    private void KeepClicks()
+    {
+        ButtonState Kept(int i, ButtonState now, ButtonState was) =>
+            _clicked[i] && now == ButtonState.Released && was == ButtonState.Released ? ButtonState.Pressed : now;
+        _mouse = new MouseState(_mouse.X, _mouse.Y, _mouse.ScrollWheelValue,
+            Kept(0, _mouse.LeftButton, _prevMouse.LeftButton), Kept(1, _mouse.MiddleButton, _prevMouse.MiddleButton),
+            Kept(2, _mouse.RightButton, _prevMouse.RightButton), Kept(3, _mouse.XButton1, _prevMouse.XButton1),
+            Kept(4, _mouse.XButton2, _prevMouse.XButton2));
     }
 
     private void OnTextInput(char c)
@@ -92,6 +116,7 @@ public sealed class InputState
                 if (AnyButton(_mouse)) Park(_mouse.X, _mouse.Y);
                 else _foreignPress = false;
             }
+            else KeepClicks();
         }
         else if (hoverInactive && pointerOurs)
         {
@@ -121,6 +146,8 @@ public sealed class InputState
             _prevKb = _kb;
             _prevMouse = _mouse;
         }
+
+        System.Array.Clear(_clicked);
 
         // FNA reports the pointer in screen pixels; widgets hit-test in logical units, so the
         // position is divided by the scale exactly once, here. Anything reading InputState.Mouse
