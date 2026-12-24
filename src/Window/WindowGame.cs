@@ -290,7 +290,6 @@ public class WindowGame : Game
         {
             ("arrow", 0, 0), ("ibeam", 15, 16), ("cross", 15, 16), ("wait", 16, 16),
             ("sizewe", 17, 8), ("sizens", 14, 10), ("sizenwse", 7, 6), ("sizenesw", 24, 6),
-            ("hand", 6, 0),
         };
         string dir = Path.Combine(AppContext.BaseDirectory, "Content", "cursors");
         bool any = false;
@@ -312,12 +311,32 @@ public class WindowGame : Game
             catch { /* skip a bad cursor; the OS one still applies */ }
         }
 
-        // "hand" comes from the OS rather than from art. 3.1 had no hand pointer, so there is no
-        // period-correct one to draw, and a link is a modern affordance anyway - the cursor people
-        // already recognise for it is their own system's.
-        Cursors.DefineSystem("hand", Cursors.SystemPointer);
+        // "hand" is the brand's hand (3.1 had no hand pointer to draw): hand-<size>.png, the size
+        // nearest 24 px at the UI scale, clicking at the fingertip, (10.5, 3) on its 24 grid. Without
+        // the art it is the OS's own.
+        if (!LoadBrandHand(dir)) Cursors.DefineSystem("hand", Cursors.SystemPointer);
 
         if (any) CursorDefault = "arrow";
+    }
+
+    private bool LoadBrandHand(string dir)
+    {
+        int want = (int)MathF.Round(24 * UiScale), size = 24;
+        foreach (int s in new[] { 24, 32, 48, 64 })
+            if (Math.Abs(s - want) < Math.Abs(size - want)) size = s;
+        string path = Path.Combine(dir, $"hand-{size}.png");
+        if (!File.Exists(path)) return false;
+        try
+        {
+            using var fs = File.OpenRead(path);
+            using var tex = Texture2D.FromStream(GraphicsDevice, fs);
+            var px = new Color[tex.Width * tex.Height];
+            tex.GetData(px);   // straight alpha, as FNA reads a PNG and SDL wants it
+            Cursors.Define("hand", px, tex.Width, tex.Height,
+                (int)Math.Round(10.5 * size / 24, MidpointRounding.ToEven), (int)Math.Round(3.0 * size / 24, MidpointRounding.ToEven));
+            return true;
+        }
+        catch { return false; }
     }
 
     /// <summary>The default cursor key (see <see cref="Cursors"/>), used wherever no widget asks for a
