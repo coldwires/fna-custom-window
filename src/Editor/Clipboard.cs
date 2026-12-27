@@ -4,8 +4,9 @@ using System.Runtime.InteropServices;
 namespace FnaWindow;
 
 /// <summary>
-/// Text clipboard shared by the whole process, backed by the OS clipboard via SDL3 - the same
-/// native backend FNA already runs on (see WindowChrome) - with an in-process fallback.
+/// Text clipboard shared by the whole process, and pictures read from it (TryGetImage), backed by
+/// the OS clipboard via SDL3 - the same native backend FNA already runs on (see WindowChrome) - with
+/// an in-process fallback for text.
 ///
 /// Set writes to both, so text is shared with other applications; Get prefers live OS text and
 /// falls back to the last in-process value when the OS clipboard is empty or unavailable (SDL not
@@ -22,6 +23,13 @@ public static class Clipboard
     [DllImport(SDL)] [return: MarshalAs(UnmanagedType.I1)]
     private static extern bool SDL_SetClipboardText([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
     [DllImport(SDL)] private static extern void SDL_free(IntPtr mem);
+    [DllImport(SDL)] [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool SDL_HasClipboardData([MarshalAs(UnmanagedType.LPUTF8Str)] string mimeType);
+    [DllImport(SDL)] private static extern IntPtr SDL_GetClipboardData([MarshalAs(UnmanagedType.LPUTF8Str)] string mimeType, out UIntPtr size);
+
+    /// <summary>The picture types read, in order: SDL gives PNG where the system has it (Wayland,
+    /// X11, a PNG some Windows programs put there) and a BMP of the system bitmap on Windows.</summary>
+    private static readonly string[] ImageTypes = { "image/png", "image/bmp", "image/jpeg" };
 
     private static string _fallback = "";
 
@@ -46,6 +54,35 @@ public static class Clipboard
             return true;
         }
         catch { return false; }
+    }
+
+    /// <summary>A picture on the OS clipboard: its bytes, and their type (image/png, image/bmp or
+    /// image/jpeg). False when there is none, or the clipboard cannot be read.</summary>
+    public static bool TryGetImage(out byte[] data, out string mimeType)
+    {
+        data = Array.Empty<byte>();
+        mimeType = "";
+        foreach (var type in ImageTypes)
+        {
+            try
+            {
+                if (!SDL_HasClipboardData(type)) continue;
+                IntPtr p = SDL_GetClipboardData(type, out UIntPtr size);   // an owned copy: freed below
+                if (p == IntPtr.Zero) continue;
+                try
+                {
+                    ulong n = size.ToUInt64();
+                    if (n == 0 || n > int.MaxValue) continue;
+                    data = new byte[(int)n];
+                    Marshal.Copy(p, data, 0, (int)n);
+                    mimeType = type;
+                    return true;
+                }
+                finally { SDL_free(p); }
+            }
+            catch { }
+        }
+        return false;
     }
 
     /// <summary>Writes the OS clipboard. False when it is unavailable.</summary>
